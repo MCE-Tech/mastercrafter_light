@@ -4,7 +4,7 @@ import path from 'path';
 import fs from 'fs';
 
 export default defineConfig({
-  base:'/mastercrafter_light/',
+  base:'/',
   plugins: [
     react(),
     // Dev middleware to serve pre-rendered artist pages is commented out
@@ -107,6 +107,12 @@ export default defineConfig({
     port: 3000,
     open: true,
     host: true,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:8080',
+        changeOrigin: true,
+      },
+    },
   },
   // Dev-only middleware: ensure SPA handles /artist/* routes even when
   // static files exist under /public/artist. This prevents the dev server

@@ -1,202 +1,202 @@
-import React, { useEffect, useState } from 'react';
 
-// Add ImportMetaEnv type declaration for VITE_YT_API_KEY
-declare global {
-  interface ImportMetaEnv {
-    VITE_YT_API_KEY?: string;
-  }
-  interface ImportMeta {
-    env: ImportMetaEnv;
-  }
+import { useMemo } from "react";
+import { PlaylistVideoFilters } from "./PlaylistVideoFilters";
+import {
+    ArtistPlaylistTagsResponse,
+    ArtistPlaylistVideoFilters,
+    ArtistPlaylistVideosResponse,
+} from "../services/artist-videos.service";
+
+interface PlaylistVideosProps {
+    artistName: string;
+    data: ArtistPlaylistVideosResponse | null;
+    isLoading: boolean;
+    error: Error | null;
+    fallbackVideoIds: string[];
+    playlistId: string | null;
+    tagData: ArtistPlaylistTagsResponse | null;
+    tagsLoading: boolean;
+    tagsError: Error | null;
+    showFallbackVideos: boolean;
+    selectedFilters: ArtistPlaylistVideoFilters;
+    onFilterChange: (category: string, value: string) => void;
 }
 
-type VideoItem = {
-  id: string;
-  title: string;
-  thumbnail: string;
-  viewCount?: number;
+export const PlaylistVideos = ({
+    artistName,
+    data,
+    isLoading,
+    error,
+    fallbackVideoIds,
+    playlistId,
+    tagData,
+    tagsLoading,
+    tagsError,
+    showFallbackVideos,
+    selectedFilters,
+    onFilterChange,
+}: PlaylistVideosProps) => {
+    const apiVideos = data?.videos ?? null;
+    const selectedFilterCount = Object.values(selectedFilters).filter(Boolean).length;
+    const baseVideos = useMemo(
+        () => {
+            if (apiVideos && (apiVideos.length > 0 || selectedFilterCount > 0)) {
+                return apiVideos.map((video) => ({
+                    id: video.videoId,
+                    embedId: getYouTubeVideoId(video.url, video.videoId),
+                }));
+            }
+
+            if (!showFallbackVideos || selectedFilterCount > 0) {
+                return [];
+            }
+
+            return fallbackVideoIds.slice(0, 5).map((id) => ({
+                id,
+                embedId: id,
+            }));
+        },
+        [apiVideos, fallbackVideoIds, selectedFilterCount, showFallbackVideos],
+    );
+    const filterCategories = useMemo(
+        () => tagData ? Object.entries(tagData.tags) : [],
+        [tagData],
+    );
+    const videos = baseVideos.slice(0, 5);
+    const playlistUrl =
+        data?.playlistUrl ?? tagData?.playlistUrl ?? getPlaylistUrl(playlistId);
+    const unavailableMessage = error
+        ? "We couldn’t load this artist’s videos, and no fallback videos are available."
+        : "No videos are available for this artist yet.";
+
+    return (
+        <section aria-label="Artist videos">
+            <div className="max-w-6xl mx-auto px-2 md:px-0 mt-12 text-center">
+                <div className="mb-4" id="view-playlist-button">
+                    <h2 className="text-2xl font-bold">Performance Videos</h2>
+                </div>
+            </div>
+            {filterCategories.length > 0 && (
+                <PlaylistVideoFilters
+                    filterCategories={filterCategories}
+                    selectedFilters={selectedFilters}
+                    onFilterChange={onFilterChange}
+                />
+            )}
+            {tagsLoading && (
+                <p role="status" className="mb-4 text-sm text-muted-foreground">
+                    Loading video tag filters…
+                </p>
+            )}
+            {tagsError && (
+                <p role="alert" className="mb-4 text-sm text-muted-foreground">
+                    Tag filters are unavailable right now. Videos are still available.
+                </p>
+            )}
+            {error && data && (
+                <p role="alert" className="mb-4 text-sm text-red-600">
+                    We couldn’t load the requested videos. Showing the last successfully loaded videos.
+                </p>
+            )}
+            <div className="grid grid-cols-1 md:grid-cols-7 gap-4 items-stretch">
+                {videos.map(({ id, embedId }, index) => (
+                    <div
+                        key={`${id}-${index}`}
+                        className="col-span-1 md:col-span-2 w-full aspect-video rounded-lg overflow-hidden shadow"
+                    >
+                        <iframe
+                            title={`${artistName} - Video ${index + 1}`}
+                            className="w-full h-full"
+                            src={`https://www.youtube.com/embed/${encodeURIComponent(embedId)}`}
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                        />
+                    </div>
+                ))}
+                {videos.length === 0 && (
+                    <p
+                        role={isLoading ? "status" : error ? "alert" : "status"}
+                        className={`col-span-1 ${playlistUrl ? "md:col-span-6" : "md:col-span-7"} text-sm ${
+                            error && !isLoading ? "text-red-600" : "text-muted-foreground"
+                        }`}
+                    >
+                        {isLoading
+                            ? "Loading playlist videos…"
+                            : selectedFilterCount > 0
+                                ? "No videos match the selected tag filters. Choose an “All …” option to reset."
+                                : unavailableMessage}
+                    </p>
+                )}
+                {playlistUrl && (
+                    <a
+                        href={playlistUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="col-span-1 flex flex-col items-center justify-center gap-2 group self-center"
+                    >
+                        <div className="w-14 h-14 md:w-10 md:h-10 rounded-full bg-red-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+                            <svg className="w-6 h-6 md:w-4 md:h-4 text-white ml-0.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M8 5v14l11-7z" />
+                            </svg>
+                        </div>
+                        <span className="text-sm md:text-xs font-semibold text-foreground text-center leading-tight px-1">View Full Playlist</span>
+                        <span className="text-[12px] md:text-[10px] text-muted-foreground">YouTube</span>
+                    </a>
+                )}
+                {videos.length > 0 && isLoading && (
+                    <p role="status" className="col-span-full text-sm text-muted-foreground">
+                        Loading playlist videos…
+                    </p>
+                )}
+            </div>
+        </section>
+    );
 };
 
-function extractPlaylistId(input: string) {
-  try {
-    // common patterns: list= param, embed/videoseries?list=..., plain playlist id (starts with PL)
-    const listParamMatch = input.match(/[?&]list=([a-zA-Z0-9_-]+)/);
-    if (listParamMatch) return listParamMatch[1];
-
-    const embedListMatch = input.match(/embed\/videoseries\?list=([a-zA-Z0-9_-]+)/);
-    if (embedListMatch) return embedListMatch[1];
-
-    // plain playlist id
-    if (/^PL[a-zA-Z0-9_-]+$/.test(input)) return input;
-    // if it's a full URL with list= in a different form
-    if (input.includes('list=')) {
-      const url = new URL(input);
-      return url.searchParams.get('list') || input;
+const getPlaylistUrl = (value: string | null): string | null => {
+    if (!value?.trim()) {
+        return null;
     }
-  } catch (e) {
-    // not a valid URL, treat as id
-  }
-  return input;
-}
 
-export default function PlaylistVideos({ playlist, max = 6, order = 'playlist' }: { playlist: string; max?: number; order?: 'views' | 'playlist' }) {
-  const [videos, setVideos] = useState<VideoItem[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const API_KEY = (import.meta.env as any).VITE_YT_API_KEY as string | undefined;
-  const playlistId = extractPlaylistId(playlist);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function fetchVideos() {
-      setLoading(true);
-      setError(null);
-      try {
-        if (API_KEY) {
-          // 1) fetch playlist items to collect videoIds (API key path)
-          const itemsRes = await fetch(
-            `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&playlistId=${encodeURIComponent(
-              playlistId
-            )}&maxResults=50&key=${API_KEY}`
-          );
-          const itemsJson = await itemsRes.json();
-          const ids: string[] = (itemsJson.items || [])
-            .map((it: any) => it.snippet.resourceId?.videoId)
-            .filter(Boolean);
-
-          if (!ids.length) {
-            setVideos([]);
-            return;
-          }
-
-          // 2) fetch video statistics
-          const chunk = ids.slice(0, 50).join(',');
-          const vidRes = await fetch(
-            `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${encodeURIComponent(
-              chunk
-            )}&key=${API_KEY}`
-          );
-          const vidJson = await vidRes.json();
-          const videoMap: Record<string, VideoItem> = {};
-          (vidJson.items || []).forEach((v: any) => {
-            videoMap[v.id] = {
-              id: v.id,
-              title: v.snippet.title,
-              thumbnail: v.snippet.thumbnails?.medium?.url || v.snippet.thumbnails?.default?.url || '',
-              viewCount: parseInt(v.statistics?.viewCount || '0', 10),
-            };
-          });
-
-          if (order === 'playlist') {
-            const ordered = ids.slice(0, max).map((id) => videoMap[id]).filter(Boolean) as VideoItem[];
-            if (!cancelled) setVideos(ordered);
-          } else {
-            const parsed: VideoItem[] = Object.values(videoMap);
-            parsed.sort((a, b) => (b.viewCount || 0) - (a.viewCount || 0));
-            if (!cancelled) setVideos(parsed.slice(0, max));
-          }
-        } else {
-          // Fallback: try to fetch public playlist HTML and extract video IDs (best-effort, may be blocked by CORS)
-          try {
-            const resp = await fetch(`https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`);
-            const html = await resp.text();
-            // Match watch?v=VIDEOID occurrences
-            const matches = Array.from(html.matchAll(/watch\\?v=([a-zA-Z0-9_-]{11})/g)).map((m) => m[1]);
-            const unique = Array.from(new Set(matches));
-            if (unique.length) {
-              const parsed = unique.slice(0, max).map((id) => ({
-                id,
-                title: '',
-                thumbnail: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
-              }));
-              if (!cancelled) setVideos(parsed);
-              return;
-            }
-            // if parsing failed, fall back to embedded playlist
-            if (!cancelled) setVideos(null);
-          } catch (e) {
-            // CORS or network error - fall back to embedded playlist
-            if (!cancelled) setVideos(null);
-          }
+    try {
+        const parsedUrl = new URL(value);
+        const playlistId = parsedUrl.searchParams.get("list");
+        if (playlistId) {
+            return `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`;
         }
-      } catch (err: any) {
-        if (!cancelled) setError(err?.message || 'Failed to load playlist');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+    } catch {
+        // A plain playlist ID is handled below.
     }
 
-    fetchVideos();
-    return () => {
-      cancelled = true;
-    };
-  }, [playlistId, API_KEY, max, order]);
+    return `https://www.youtube.com/playlist?list=${encodeURIComponent(value.trim())}`;
+};
 
-  return (
-    <div className="mt-8">
-      <h3 className="text-lg font-semibold mb-4">Most viewed from playlist</h3>
-      {error && <div className="text-sm text-red-600">{error}</div>}
+const getYouTubeVideoId = (videoUrl: string, fallbackId: string): string => {
+    try {
+        const url = new URL(videoUrl);
+        const hostname = url.hostname.toLowerCase();
+        const isYouTubeHost =
+            hostname === "youtube.com" ||
+            hostname.endsWith(".youtube.com") ||
+            hostname === "youtube-nocookie.com" ||
+            hostname.endsWith(".youtube-nocookie.com");
 
-      {loading ? (
-        <div className="text-sm text-muted-foreground">Loading videos…</div>
-      ) : videos === null ? (
-        <div>
-          <div className="w-full aspect-video rounded-lg overflow-hidden shadow">
-            <iframe
-              title="YouTube Playlist"
-              className="w-full h-full"
-              src={`https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(playlistId)}`}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-            />
-          </div>
-        </div>
-      ) : videos.length === 0 ? (
-        <div className="text-sm text-muted-foreground">No videos found in the playlist.</div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {videos.map((v) => (
-            <VideoCard key={v.id} video={v} />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
+        if (hostname === "youtu.be") {
+            return url.pathname.split("/").filter(Boolean)[0] || fallbackId;
+        }
 
-function VideoCard({ video }: { video: VideoItem }) {
-  const [playing, setPlaying] = useState(false);
-  return (
-    <div className="rounded overflow-hidden shadow bg-white">
-      {playing ? (
-        <div className="aspect-video bg-black">
-          <iframe
-            title={video.title || video.id}
-            className="w-full h-full"
-            src={`https://www.youtube.com/embed/${video.id}?autoplay=1`}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-          />
-        </div>
-      ) : (
-        <button
-          onClick={() => setPlaying(true)}
-          className="relative w-full aspect-video bg-black bg-center bg-cover"
-          style={{ backgroundImage: `url('${video.thumbnail}')` }}
-          aria-label={`Play ${video.title || 'video'}`}
-        >
-          <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-            <svg className="w-14 h-14 text-white opacity-90" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-              <path d="M8 5v14l11-7z" />
-            </svg>
-          </div>
-        </button>
-      )}
-      <div className="p-3">
-        <div className="font-semibold text-sm mb-1">{video.title || 'Video'}</div>
-        <div className="text-xs text-muted-foreground">{(video.viewCount || 0).toLocaleString()} views</div>
-      </div>
-    </div>
-  );
+        if (isYouTubeHost) {
+            const pathSegments = url.pathname.split("/").filter(Boolean);
+            if (url.pathname === "/watch") {
+                return url.searchParams.get("v") || fallbackId;
+            }
+            if (["embed", "shorts", "live"].includes(pathSegments[0] ?? "")) {
+                return pathSegments[1] || fallbackId;
+            }
+        }
+    } catch {
+        return fallbackId;
+    }
+
+    return fallbackId;
 }
